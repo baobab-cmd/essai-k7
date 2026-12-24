@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Cassettes</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cassettes"><meta name="theme-color" content="#e6d8d6">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-180.png">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#e6d8d6;color:#1d1714;font:17px/1.45 system-ui,sans-serif;padding:24px}
+form{width:min(100%,340px);display:grid;gap:14px;text-align:center}img{width:96px;border-radius:22px;margin:auto}h1{font-size:22px;margin:0}p{margin:0}input,button{font:inherit;width:100%;min-height:52px;border-radius:26px;border:1px solid #1d171433;padding:0 20px;text-align:center}
+button{background:#1d1714;color:#fff;border:0;font-weight:600}button:disabled{opacity:.6}#m{min-height:1.5em}[hidden]{display:none!important}</style></head>
+<body><form id="f" hidden><img src="icone-180.png" alt=""><h1>Bonjour</h1>
+<p id="aide" hidden>Pour l'installer : sur iPhone, bouton Partager puis « Sur l'écran d'accueil ». Sur Android, menu ⋮ puis « Ajouter à l'écran d'accueil ». Ouvrez ensuite l'icône et tapez le code.</p>
+<label for="c">Votre code</label><input id="c" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><button id="b">Ouvrir</button><p id="m" role="status"></p></form>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),APP='k7-app';
+const base=new Promise((o,n)=>{const r=indexedDB.open('k7-cle',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>o(r.result);r.onerror=()=>n(r.error)});
+const lit=async k=>{const b=await base;return new Promise((o,n)=>{const r=b.transaction('k').objectStore('k').get(k);r.onsuccess=()=>o(r.result);r.onerror=()=>n(r.error)})};
+const met=async(k,v)=>{const b=await base;return new Promise((o,n)=>{const t=b.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=()=>o();t.onerror=()=>n(t.error)})};
+const oct=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const version=async()=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),2500);try{const r=await fetch('version.json',{cache:'no-store',signal:a.signal});return r.ok?await r.json():null}catch{return null}finally{clearTimeout(t)}};
+const cleDe=async(code,v)=>{const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:oct(v.sel),iterations:v.tours},m,{name:'AES-CBC',length:256},false,['decrypt'])};
+async function installe(cle,v){
+ const r=await fetch('app.bin?v='+v.v,{cache:'no-store'});if(!r.ok)throw Error('reseau');const d=await r.arrayBuffer();
+ let j;try{j=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:d.slice(0,16)},cle,d.slice(16))))}catch{throw Error('code')}
+ const c=await caches.open(APP);for(const n in j)await c.put(new URL('app/'+n,location.href).href,new Response(oct(j[n].b),{headers:{'Content-Type':j[n].t}}));
+ await met('cle',cle);await met('v',v.v)}
+const entre=()=>location.replace('app/index.html');
+const pret=async()=>!!await(await caches.open(APP)).match(new URL('app/index.html',location.href).href);
+(async()=>{
+ if(!('serviceWorker' in navigator)||!crypto.subtle){$('f').hidden=false;$('m').textContent='Ouvrez cette page dans Safari ou Chrome, en https.';$('b').disabled=true;return}
+ await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+ const cle=await lit('cle'),v=await version();
+ if(cle){try{if(v&&(v.v!==await lit('v')||!await pret()))await installe(cle,v)}catch{}if(await pret())return entre()}
+ $('f').hidden=false;$('aide').hidden=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
+ $('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;$('m').textContent='Ouverture...';
+  try{const w=await version();if(!w)throw Error('reseau');await installe(await cleDe($('c').value.trim().toLowerCase(),w),w);entre()}
+  catch(x){$('m').textContent=x.message==='code'?'Ce code ne marche pas.':x.message==='reseau'?'Il faut internet pour la première ouverture.':'Ouverture impossible : '+x.message;$('b').disabled=false}};
+})().catch(e=>{$('f').hidden=false;$('m').textContent='Ouverture impossible : '+e.message});
+</script></body></html>
